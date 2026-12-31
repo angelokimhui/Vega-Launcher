@@ -7,6 +7,7 @@ import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
 
 /** Localhost port shared with the root helper process. */
 const val RECENTS_HELPER_PORT = 47653
@@ -26,6 +27,13 @@ data class RecentsTask(
  * App -> helper: STATE 0/1, PING, LIST, LAUNCH <id>, REMOVE <id>, HOME, CLEARALL.
  */
 class RecentsHelperClient {
+    companion object {
+        // All socket writes happen off the main thread (StrictMode rejects sockets on main).
+        private val sender = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "RecentsHelperSend").apply { isDaemon = true }
+        }
+    }
+
     private var socket: Socket? = null
     private var writer: BufferedWriter? = null
     private var reader: BufferedReader? = null
@@ -60,15 +68,20 @@ class RecentsHelperClient {
     }
 
     fun send(line: String) {
-        synchronized(sendLock) {
-            try {
-                val w = writer ?: return
-                w.write(line)
-                w.write("\n")
-                w.flush()
-            } catch (_: Throwable) {
-                close()
+        try {
+            sender.execute {
+                synchronized(sendLock) {
+                    try {
+                        val w = writer ?: return@synchronized
+                        w.write(line)
+                        w.write("\n")
+                        w.flush()
+                    } catch (_: Throwable) {
+                        // Connection dropped; the read loop notices and reconnects.
+                    }
+                }
             }
+        } catch (_: Throwable) {
         }
     }
 

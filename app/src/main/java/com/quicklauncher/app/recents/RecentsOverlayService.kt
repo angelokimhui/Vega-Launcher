@@ -368,15 +368,15 @@ class RecentsOverlayService : Service() {
                     continue
                 }
                 connectedClient = client
-                withContext(Dispatchers.Main.immediate) {
-                    controller.onHelperDisconnected()
-                    lastVisible = false
-                    lastTouchable = false
-                    updateOverlayWindow(false, false)
-                    client.send("STATE 0")
-                    RecentsManager.onHelperConnected(true)
-                }
                 try {
+                    withContext(Dispatchers.Main.immediate) {
+                        controller.onHelperDisconnected()
+                        lastVisible = false
+                        lastTouchable = false
+                        updateOverlayWindow(false, false)
+                        client.send("STATE 0")
+                        RecentsManager.onHelperConnected(true)
+                    }
                     client.readLoop { line ->
                         if (!line.startsWith("HELLO")) {
                             controller.onHelperLine(line)
