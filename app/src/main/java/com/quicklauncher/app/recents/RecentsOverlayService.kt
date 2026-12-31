@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
+import android.widget.FrameLayout
 import android.view.View
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -67,7 +68,7 @@ class RecentsOverlayService : Service() {
     private var connectScope: CoroutineScope? = null
 
     private var windowManager: WindowManager? = null
-    private var composeView: OverlayComposeView? = null
+    private var overlayRoot: OverlayRootView? = null
     private var overlayParams: WindowManager.LayoutParams? = null
     private var overlayOwner: OverlayLifecycleOwner? = null
     private var overlayAdded = false
@@ -204,8 +205,7 @@ class RecentsOverlayService : Service() {
             windowManager = wm
             val owner = OverlayLifecycleOwner().also { it.resume() }
             overlayOwner = owner
-            val view = OverlayComposeView(this).apply {
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            val root = OverlayRootView(this).apply {
                 isFocusable = true
                 isFocusableInTouchMode = true
                 setViewTreeLifecycleOwner(owner)
@@ -219,11 +219,21 @@ class RecentsOverlayService : Service() {
                     }
                     active
                 }
+            }
+            val compose = ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
                 setContent { RecentsOverlay(controller) }
             }
+            root.addView(
+                compose,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
             val params = buildLayoutParams()
-            wm.addView(view, params)
-            composeView = view
+            wm.addView(root, params)
+            overlayRoot = root
             overlayParams = params
             overlayAdded = true
             true
@@ -234,12 +244,12 @@ class RecentsOverlayService : Service() {
     }
 
     private fun cleanupOverlay() {
-        val view = composeView
+        val view = overlayRoot
         if (view != null && overlayAdded) {
             runCatching { windowManager?.removeViewImmediate(view) }
         }
         overlayAdded = false
-        composeView = null
+        overlayRoot = null
         overlayParams = null
         overlayOwner?.destroy()
         overlayOwner = null
@@ -296,7 +306,7 @@ class RecentsOverlayService : Service() {
     }
 
     private fun updateOverlayWindow(visible: Boolean, touchable: Boolean) {
-        val view = composeView ?: return
+        val view = overlayRoot ?: return
         val wm = windowManager ?: return
         val params = overlayParams ?: return
         var flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -389,7 +399,7 @@ class RecentsOverlayService : Service() {
     }
 }
 
-private class OverlayComposeView(context: Context) : ComposeView(context) {
+private class OverlayRootView(context: Context) : FrameLayout(context) {
     var onBackPressed: ((KeyEvent) -> Boolean)? = null
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
