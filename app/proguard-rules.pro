@@ -6,3 +6,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# HyperOS-style recents overlay + root helper client (reflection-free but instantiated by
+# Service/Receiver/BootReceiver and Compose runtime; keep names stable for logging/debugging).
+-keep class com.quicklauncher.app.recents.** { *; }

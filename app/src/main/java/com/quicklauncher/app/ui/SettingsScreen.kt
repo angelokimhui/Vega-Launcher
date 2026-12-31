@@ -128,7 +128,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
+import android.provider.Settings as AndroidSettings
 import com.quicklauncher.app.core.ContactSearch
+import com.quicklauncher.app.recents.RecentsManager
+import com.quicklauncher.app.recents.RecentsStatus
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -223,7 +226,9 @@ private val SETTINGS_SEARCH_INDEX = listOf(
     SettingsSearchEntry("Home folders & shortcuts", "folder group shortcuts apps icon pack", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Hidden apps & Alphabet Wave", "hidden alphabet wave drawer keyboard", SettingsCategory.HOME_APPS),
     SettingsSearchEntry("Home gestures, floating button gestures & app animations", "gestures swipe left up down double tap long press customize button animation open close", SettingsCategory.GESTURES),
+    SettingsSearchEntry("Swipe-up recents gesture (HyperOS-style overview)", "recents recent apps overview swipe up gesture hyperos xiaomi miui cards clear all blur root", SettingsCategory.GESTURES),
     SettingsSearchEntry("Default home, notifications & step permissions", "permissions default home notification lock steps activity", SettingsCategory.PERMISSIONS),
+    SettingsSearchEntry("Recents gesture overlay & root helper", "recents overview overlay permission root helper foreground service swipe up gesture", SettingsCategory.PERMISSIONS),
     SettingsSearchEntry("Updates, backup & about", "update release download backup export import restore guide about github version", SettingsCategory.BACKUP),
     SettingsSearchEntry("Daily update check & weekly backup", "automatic auto update check daily weekly backup folder", SettingsCategory.BACKUP),
     SettingsSearchEntry("Rain alert", "rain alert umbrella forecast shower storm snow weather", SettingsCategory.FEATURES),
@@ -307,6 +312,8 @@ fun SettingsScreen(
     val weatherScale by settings.weatherScale.collectAsState()
     val openAnimation by settings.openAnimation.collectAsState()
     val closeAnimation by settings.closeAnimation.collectAsState()
+    val recentsGestureEnabled by settings.recentsGestureEnabled.collectAsState()
+    val recentsStatus by RecentsManager.status.collectAsState()
     val musicPillBackground by settings.musicPillBackground.collectAsState()
     val musicAlbumArt by settings.musicAlbumArt.collectAsState()
     val exactAccentColors by settings.exactAccentColors.collectAsState()
@@ -438,6 +445,9 @@ fun SettingsScreen(
         android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q ||
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACTIVITY_RECOGNITION) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    val overlayGranted = remember(resumeTick, recentsStatus, recentsGestureEnabled) {
+        AndroidSettings.canDrawOverlays(context)
     }
 
     // Glass style: see-through page and frosted cards over the wallpaper; the dialogs below stay solid
@@ -1470,6 +1480,65 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.GESTURES -> {
+                            // 0. HyperOS-style swipe-up recents / overview
+                            SettingsSection("Recents & overview") {
+                                SwitchSetting(
+                                    title = "Swipe-up recents gesture",
+                                    subtitle = when {
+                                        !recentsGestureEnabled ->
+                                            "HyperOS-style swipe-up overview with a card carousel and blurred backdrop. Uses root and an overlay; no system files are modified."
+                                        recentsStatus == RecentsStatus.RUNNING ->
+                                            "Active · quick flick up returns Home; hold or drag high to open the overview."
+                                        recentsStatus == RecentsStatus.STARTING ->
+                                            "Starting the root helper… grant superuser access to Vega if prompted."
+                                        recentsStatus == RecentsStatus.NEEDS_ROOT ->
+                                            "Root access is required. Grant superuser access to Vega, then tap the helper row below."
+                                        recentsStatus == RecentsStatus.NEEDS_OVERLAY ->
+                                            "Allow 'Display over other apps' for Vega, then tap the overlay row below."
+                                        recentsStatus == RecentsStatus.ERROR ->
+                                            "Could not start the helper. Tap the root helper row below to retry."
+                                        else -> "Starting…"
+                                    },
+                                    checked = recentsGestureEnabled,
+                                    onCheckedChange = { enabled ->
+                                        settings.setRecentsGestureEnabled(enabled)
+                                        if (enabled) askNotificationPermission()
+                                        RecentsManager.sync(context)
+                                    }
+                                )
+                                PermissionRow(
+                                    title = "Display over other apps",
+                                    description = "Lets Vega draw the overview over the current app. Granting it with root is attempted automatically.",
+                                    granted = overlayGranted,
+                                    statusOverride = if (overlayGranted) "Granted" else "Needed",
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(RecentsManager.overlaySettingsIntent(context))
+                                        }
+                                    }
+                                )
+                                PermissionRow(
+                                    title = "Root gesture helper",
+                                    description = "A temporary app_process helper reads the bottom-edge swipe, captures the current screen and lists recent tasks. It never modifies system partitions, and MIUI Home is resumed immediately after each touch.",
+                                    granted = recentsStatus == RecentsStatus.RUNNING,
+                                    statusOverride = recentsStatus.label,
+                                    onClick = {
+                                        if (recentsGestureEnabled) {
+                                            RecentsManager.sync(context)
+                                        } else {
+                                            settings.setRecentsGestureEnabled(true)
+                                            askNotificationPermission()
+                                            RecentsManager.sync(context)
+                                        }
+                                    }
+                                )
+                                Text(
+                                    text = "Quick flick up = Home. Swipe up and hold, or drag high = overview. Swipe cards up to remove them, tap a card to open it, tap empty space or press Back to close. Works in gesture and 3-button navigation.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                )
+                            }
                             // 1. Gestures on empty Home space
                             SettingsSection("Home screen gestures") {
                                 GestureTrigger.entries.filter { !it.isHomeButton }.forEach { trigger ->
@@ -1541,6 +1610,17 @@ fun SettingsScreen(
                                     description = "Used strictly on-device for unread dots, inline notification previews, and music playback controls.",
                                     granted = notifAccessGranted,
                                     onClick = { SystemActions.openNotificationListenerSettings(context) }
+                                )
+                                PermissionRow(
+                                    title = "Recents gesture overlay",
+                                    description = "Lets the HyperOS-style swipe-up overview draw over other apps. Root helper: ${recentsStatus.label}.",
+                                    granted = overlayGranted,
+                                    statusOverride = if (overlayGranted) "Granted" else "Needed",
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(RecentsManager.overlaySettingsIntent(context))
+                                        }
+                                    }
                                 )
                                 PermissionRow(
                                     title = "Accessibility service (screen lock)",

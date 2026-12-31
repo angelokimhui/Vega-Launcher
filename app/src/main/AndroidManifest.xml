@@ -17,6 +17,11 @@
     <!-- Quick timer / quick alarm buttons in the alarm sheet hand the time to the Clock app -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- HyperOS-style recents gesture: fullscreen overlay + persistent helper connection -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <queries>
         <!-- Launchable apps -->
@@ -110,5 +115,22 @@
         <receiver
             android:name=".core.UpdateInstallReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".recents.RecentsOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Swipe-up recent apps gesture overlay with HyperOS-style animation" />
+        </service>
+
+        <receiver
+            android:name=".recents.RecentsBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

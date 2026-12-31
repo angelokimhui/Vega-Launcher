@@ -93,6 +93,7 @@ class SettingsStore(context: Context) {
     private val _homeButtonStyle = MutableStateFlow(HomeButtonStyle.fromCode(prefs.getInt(KEY_HOME_BUTTON_STYLE, HomeButtonStyle.TONAL.code)))
     private val _openAnimation = MutableStateFlow(OpenAnimation.fromCode(prefs.getInt(KEY_OPEN_ANIMATION, OpenAnimation.SYSTEM.code)))
     private val _scannerTarget = MutableStateFlow(prefs.getString(KEY_SCANNER_TARGET, "") ?: "")
+    private val _recentsGestureEnabled = MutableStateFlow(prefs.getBoolean(KEY_RECENTS_GESTURE_ENABLED, false))
     private val _closeAnimation = MutableStateFlow(CloseAnimation.fromCode(prefs.getInt(KEY_CLOSE_ANIMATION, CloseAnimation.SYSTEM.code)))
     private val _homeButtonIcon = MutableStateFlow(HomeButtonIcon.fromCode(prefs.getInt(KEY_HOME_BUTTON_ICON, HomeButtonIcon.VEGA_STAR.code)))
     private val initialIconTheme = if (prefs.contains(KEY_ICON_THEME_STYLE)) {
@@ -197,6 +198,7 @@ class SettingsStore(context: Context) {
     val openAnimation: StateFlow<OpenAnimation> = _openAnimation
     /** Which app the Scan barcode / QR action opens: "" = Auto (see BarcodeScanner). Not backed up: it is per phone. */
     val scannerTarget: StateFlow<String> = _scannerTarget
+    val recentsGestureEnabled: StateFlow<Boolean> = _recentsGestureEnabled
     val closeAnimation: StateFlow<CloseAnimation> = _closeAnimation
     val homeButtonIcon: StateFlow<HomeButtonIcon> = _homeButtonIcon
     val iconThemeStyle: StateFlow<IconThemeStyle> = _iconThemeStyle
@@ -707,6 +709,12 @@ class SettingsStore(context: Context) {
     fun setScannerTarget(key: String) {
         _scannerTarget.value = key
         prefs.edit().putString(KEY_SCANNER_TARGET, key).apply()
+    }
+
+    /** Root-backed HyperOS-style recents gesture (system overlay + helper). */
+    fun setRecentsGestureEnabled(enabled: Boolean) {
+        _recentsGestureEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_RECENTS_GESTURE_ENABLED, enabled).apply()
     }
 
     fun setOpenAnimation(value: OpenAnimation) {
@@ -1567,6 +1575,7 @@ class SettingsStore(context: Context) {
         private const val KEY_HOME_BUTTON_STYLE = "home_button_style"
         private const val KEY_OPEN_ANIMATION = "open_animation"
         private const val KEY_SCANNER_TARGET = "scanner_target"
+        private const val KEY_RECENTS_GESTURE_ENABLED = "recents_gesture_enabled"
         private const val KEY_CLOSE_ANIMATION = "close_animation"
         private const val KEY_HOME_BUTTON_ICON = "home_button_icon"
         private const val KEY_MONO_APP_ICONS = "mono_app_icons"

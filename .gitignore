@@ -13,3 +13,6 @@ keystore/
 release-notes.md
 *.p12
 !ci/debug-signing.p12
+
+# Local helper build output (compiled classes; the dex asset is committed)
+tools/recents-helper/build/

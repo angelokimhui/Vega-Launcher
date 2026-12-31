@@ -365,6 +365,9 @@ class MainActivity : ComponentActivity() {
         launcherApp.appUpdater.onAppResumed()
         // Once a day, quietly: a newer version puts a dot on Settings
         launcherApp.appUpdater.maybeDailyCheck(launcherApp.settings.autoUpdateCheck.value)
+        // Keep the root helper + overlay service in sync after returning from permission screens
+        // or after the app process was restarted while the recents gesture is enabled.
+        runCatching { com.quicklauncher.app.recents.RecentsManager.sync(this) }
     }
 
     override fun onStop() {
